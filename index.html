@@ -1,0 +1,589 @@
+
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CHESS TOURNAMENT</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: Arial, sans-serif;
+    color: white;
+    text-align: center;
+    background:
+        linear-gradient(rgba(4,10,25,.88),rgba(4,10,25,.94)),
+        url("https://images.unsplash.com/photo-1529699211952-734e80c4d42b");
+    background-size: cover;
+    background-position: center;
+}
+
+header { padding: 20px 10px; }
+
+h1 {
+    color: gold;
+    font-size: clamp(28px, 6vw, 45px);
+    margin: 8px;
+    letter-spacing: 3px;
+}
+
+.game {
+    width: min(95vw, 620px);
+    margin: auto;
+    padding: 12px;
+}
+
+#status {
+    min-height: 55px;
+    font-size: 20px;
+    line-height: 1.5;
+    font-weight: bold;
+    color: white;
+    margin: 12px;
+}
+
+#status.check-alert {
+    color: #ff3333;
+    animation: pulse .6s infinite alternate;
+}
+
+@keyframes pulse {
+    from { transform: scale(1); text-shadow: 0 0 5px red; }
+    to { transform: scale(1.08); text-shadow: 0 0 20px red; }
+}
+
+/* לוח שחמט - כל המשבצות שוות בגודלן */
+#board {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-rows: repeat(8, minmax(0, 1fr));
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border: 5px solid #bd963d;
+    box-shadow: 0 0 25px rgba(255,215,0,.3);
+}
+
+.square {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    aspect-ratio: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    font-size: clamp(25px, 7vw, 54px);
+    cursor: pointer;
+    user-select: none;
+}
+
+.light { background: #e8d8b5; }
+.dark { background: #405675; }
+
+.white-piece {
+    color: #fff;
+    text-shadow: 1px 2px 3px #222;
+}
+
+.black-piece {
+    color: #111;
+    text-shadow: 1px 1px 2px #aaa;
+}
+
+.selected {
+    outline: 4px solid gold;
+    outline-offset: -4px;
+}
+
+.possible::after {
+    content: "";
+    position: absolute;
+    width: 22%;
+    height: 22%;
+    border-radius: 50%;
+    background: rgba(30,180,70,.7);
+}
+
+.capture::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border: 4px solid rgba(220,40,40,.8);
+    border-radius: 50%;
+}
+
+.buttons {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 18px 0;
+}
+
+button {
+    background: linear-gradient(135deg,#bd963d,#f5d77b);
+    border: none;
+    border-radius: 9px;
+    padding: 12px 19px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    color: #101a35;
+}
+
+button:hover { filter: brightness(1.15); }
+
+#history {
+    background: rgba(255,255,255,.08);
+    border: 1px solid #8c7138;
+    border-radius: 10px;
+    padding: 12px;
+    max-height: 130px;
+    overflow-y: auto;
+    text-align: left;
+    direction: ltr;
+}
+
+#victoryModal, #rulesModal, #promotionModal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: rgba(0,0,0,.92);
+    justify-content: center;
+    align-items: center;
+    padding: 15px;
+}
+
+.victory-box, .rules-box, .promotion-box {
+    background: linear-gradient(135deg,#101a35,#26395e);
+    border: 4px solid gold;
+    border-radius: 22px;
+    padding: 25px;
+    width: min(95%, 500px);
+    max-height: 85vh;
+    overflow-y: auto;
+    box-shadow: 0 0 40px gold;
+    animation: pop .5s ease;
+}
+
+.victory-box h2 {
+    color: gold;
+    font-size: clamp(32px,8vw,52px);
+    line-height: 1.4;
+}
+
+@keyframes pop {
+    from { transform: scale(.5); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+
+.rules-box { text-align: right; }
+.rules-box h2, .promotion-box h2 { color: gold; }
+
+.rules-box p {
+    line-height: 1.6;
+    margin: 12px 0;
+}
+
+.rule-english {
+    direction: ltr;
+    text-align: left;
+    color: #e4d5aa;
+    margin-top: 2px !important;
+}
+
+.promotion-options {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin: 20px 0;
+}
+
+.promotion-options button {
+    min-height: 100px;
+    font-size: 17px;
+}
+
+.promotion-symbol {
+    display: block;
+    font-size: 43px;
+    margin-bottom: 5px;
+}
+
+@media(max-width:400px) {
+    .game { padding: 5px; }
+    .square { font-size: 25px; }
+    button { padding: 10px 12px; font-size: 14px; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>♔ CHESS TOURNAMENT ♚</h1>
+    <p>WHITE VS BLACK</p>
+    <p>לבן נגד שחור</p>
+</header>
+
+<div class="game">
+    <div id="status">WHITE'S TURN | תור הלבן</div>
+    <div id="board"></div>
+
+    <div class="buttons">
+        <button onclick="undoMove()">UNDO | ביטול מהלך</button>
+        <button onclick="restartGame()">RESTART | משחק חדש</button>
+        <button onclick="showHelp()">HELP | עזרה</button>
+        <button onclick="openRules()">CHESS RULES | חוקי שחמט</button>
+    </div>
+
+    <h3>MOVE HISTORY | היסטוריית מהלכים</h3>
+    <div id="history">No moves yet | עדיין אין מהלכים</div>
+</div>
+
+<!-- חלון ניצחון -->
+<div id="victoryModal">
+    <div class="victory-box">
+        <div style="font-size:65px">🏆</div>
+        <h2 id="winnerText">ניצחון ללבן!</h2>
+        <p id="winnerEnglish">WHITE WINS!</p>
+        <p>CHESS CHAMPION!</p>
+        <button onclick="closeVictory()">BACK TO GAME | חזרה למשחק</button>
+        <button onclick="restartGame()">NEW GAME | משחק חדש</button>
+    </div>
+</div>
+
+<!-- חלון חוקי המשחק -->
+<div id="rulesModal">
+    <div class="rules-box">
+        <h2>חוקי השחמט | CHESS RULES</h2>
+
+        <p><b>מטרת המשחק:</b> לתת שחמט למלך היריב.</p>
+        <p class="rule-english"><b>OBJECTIVE:</b> Checkmate your opponent's king.</p>
+
+        <p><b>מלך:</b> זז משבצת אחת לכל כיוון.</p>
+        <p class="rule-english"><b>KING:</b> Moves one square in any direction.</p>
+
+        <p><b>מלכה:</b> זזה לכל כיוון ולכל מרחק.</p>
+        <p class="rule-english"><b>QUEEN:</b> Moves any distance in any direction.</p>
+
+        <p><b>צריח:</b> זז בקווים ישרים.</p>
+        <p class="rule-english"><b>ROOK:</b> Moves horizontally or vertically.</p>
+
+        <p><b>רץ:</b> זז באלכסון.</p>
+        <p class="rule-english"><b>BISHOP:</b> Moves diagonally.</p>
+
+        <p><b>פרש:</b> זז בצורת האות L.</p>
+        <p class="rule-english"><b>KNIGHT:</b> Moves in an L shape.</p>
+
+        <p><b>רגלי:</b> מתקדם קדימה ואוכל באלכסון.</p>
+        <p class="rule-english"><b>PAWN:</b> Moves forward and captures diagonally.</p>
+
+        <p><b>שח:</b> המלך מאוים וחייבים להסיר את האיום.</p>
+        <p class="rule-english"><b>CHECK:</b> The king is under attack and the threat must be removed.</p>
+
+        <p><b>שחמט:</b> המלך מאוים ואין דרך חוקית להגן עליו.</p>
+        <p class="rule-english"><b>CHECKMATE:</b> The king is in check and no legal move can save it.</p>
+
+        <p><b>הצרחה:</b> מהלך מיוחד של המלך והצריח.</p>
+        <p class="rule-english"><b>CASTLING:</b> A special move involving the king and rook.</p>
+
+        <p><b>הכתרה:</b> חייל שמגיע לסוף הלוח יכול להפוך למלכה, צריח, רץ או פרש.</p>
+        <p class="rule-english"><b>PROMOTION:</b> A pawn reaching the last rank can become a queen, rook, bishop or knight.</p>
+
+        <p><b>תיקו:</b> המשחק מסתיים ללא מנצח.</p>
+        <p class="rule-english"><b>DRAW:</b> The game ends without a winner.</p>
+
+        <button onclick="closeRules()">CLOSE | סגירה</button>
+    </div>
+</div>
+
+<!-- חלון בחירת כלי להכתרה -->
+<div id="promotionModal">
+    <div class="promotion-box">
+        <h2>הכתרת חייל | PAWN PROMOTION</h2>
+        <p>בחר לאיזה כלי להפוך את החייל:</p>
+        <p>Choose which piece your pawn will become:</p>
+
+        <div class="promotion-options">
+            <button onclick="choosePromotion('q')">
+                <span class="promotion-symbol" id="promQueen">♕</span>
+                מלכה | Queen
+            </button>
+
+            <button onclick="choosePromotion('r')">
+                <span class="promotion-symbol" id="promRook">♖</span>
+                צריח | Rook
+            </button>
+
+            <button onclick="choosePromotion('b')">
+                <span class="promotion-symbol" id="promBishop">♗</span>
+                רץ | Bishop
+            </button>
+
+            <button onclick="choosePromotion('n')">
+                <span class="promotion-symbol" id="promKnight">♘</span>
+                פרש | Knight
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+const chess = new Chess();
+const board = document.getElementById("board");
+
+const symbols = {
+    wk:"♔", wq:"♕", wr:"♖", wb:"♗", wn:"♘", wp:"♙",
+    bk:"♚", bq:"♛", br:"♜", bb:"♝", bn:"♞", bp:"♟"
+};
+
+let selected = null;
+let possible = [];
+let victoryShown = false;
+let pendingPromotion = null;
+
+function render() {
+    board.innerHTML = "";
+    const position = chess.board();
+
+    for (let row = 0; row < 8; row++) {
+        for (let col = 0; col < 8; col++) {
+            const squareName = "abcdefgh"[col] + (8-row);
+            const piece = position[row][col];
+            const square = document.createElement("div");
+
+            square.className = "square " +
+                ((row + col) % 2 === 0 ? "light" : "dark");
+
+            if (piece) {
+                square.textContent = symbols[piece.color + piece.type];
+                square.classList.add(
+                    piece.color === "w" ? "white-piece" : "black-piece"
+                );
+            }
+
+            if (selected === squareName) square.classList.add("selected");
+
+            if (possible.includes(squareName)) {
+                square.classList.add("possible");
+                if (chess.get(squareName)) square.classList.add("capture");
+            }
+
+            square.onclick = () => clickSquare(squareName);
+            board.appendChild(square);
+        }
+    }
+
+    updateStatus();
+    updateHistory();
+}
+
+function clickSquare(square) {
+    if (chess.game_over() || pendingPromotion) return;
+
+    const piece = chess.get(square);
+
+    if (selected && possible.includes(square)) {
+
+        const movingPiece = chess.get(selected);
+
+        // בדיקה האם החייל מגיע לשורה האחרונה
+        if (
+            movingPiece &&
+            movingPiece.type === "p" &&
+            ((movingPiece.color === "w" && square[1] === "8") ||
+             (movingPiece.color === "b" && square[1] === "1"))
+        ) {
+            pendingPromotion = {
+                from: selected,
+                to: square
+            };
+
+            selected = null;
+            possible = [];
+
+            const color = movingPiece.color;
+
+            document.getElementById("promQueen").textContent =
+                symbols[color + "q"];
+            document.getElementById("promRook").textContent =
+                symbols[color + "r"];
+            document.getElementById("promBishop").textContent =
+                symbols[color + "b"];
+            document.getElementById("promKnight").textContent =
+                symbols[color + "n"];
+
+            document.getElementById("promotionModal").style.display = "flex";
+            render();
+            return;
+        }
+
+        chess.move({
+            from: selected,
+            to: square
+        });
+
+        selected = null;
+        possible = [];
+        render();
+        return;
+    }
+
+    if (piece && piece.color === chess.turn()) {
+        selected = square;
+        possible = chess.moves({square: square, verbose: true})
+            .map(move => move.to);
+    } else {
+        selected = null;
+        possible = [];
+    }
+
+    render();
+}
+
+// בחירת כלי להכתרה
+function choosePromotion(pieceType) {
+    if (!pendingPromotion) return;
+
+    chess.move({
+        from: pendingPromotion.from,
+        to: pendingPromotion.to,
+        promotion: pieceType
+    });
+
+    pendingPromotion = null;
+
+    document.getElementById("promotionModal").style.display = "none";
+
+    selected = null;
+    possible = [];
+
+    render();
+}
+
+function updateStatus() {
+    const status = document.getElementById("status");
+    status.classList.remove("check-alert");
+
+    if (chess.in_checkmate()) {
+        const winner = chess.turn() === "w" ? "לשחור" : "ללבן";
+        const winnerEnglish = chess.turn() === "w" ? "BLACK WINS!" : "WHITE WINS!";
+
+        status.innerHTML =
+            "שחמט! ניצחון " + winner + "!<br>" +
+            "CHECKMATE! " + winnerEnglish;
+
+        if (!victoryShown) {
+            document.getElementById("winnerText").textContent =
+                "ניצחון " + winner + "!";
+
+            document.getElementById("winnerEnglish").textContent =
+                winnerEnglish;
+
+            document.getElementById("victoryModal").style.display = "flex";
+            victoryShown = true;
+        }
+
+    } else if (chess.in_check()) {
+        const threatened = chess.turn() === "w" ? "הלבן" : "השחור";
+        const threatenedEnglish = chess.turn() === "w" ? "WHITE" : "BLACK";
+
+        status.innerHTML =
+            "שח! המלך " + threatened + " מאוים! חייבים להסיר את האיום!<br>" +
+            "CHECK! THE " + threatenedEnglish + " KING IS UNDER ATTACK!";
+
+        status.classList.add("check-alert");
+
+    } else if (chess.in_stalemate() || chess.in_draw()) {
+        status.innerHTML =
+            "תיקו! המשחק הסתיים ללא מנצח.<br>" +
+            "DRAW! THE GAME ENDS WITHOUT A WINNER.";
+
+    } else {
+        status.innerHTML = chess.turn() === "w"
+            ? "תור הלבן | WHITE'S TURN"
+            : "תור השחור | BLACK'S TURN";
+    }
+}
+
+function updateHistory() {
+    const history = chess.history();
+
+    document.getElementById("history").innerHTML =
+        history.length
+        ? history.map((move, i) =>
+            (i % 2 === 0 ? (Math.floor(i/2)+1) + ". " : "") + move
+          ).join(" ")
+        : "No moves yet | עדיין אין מהלכים";
+}
+
+function undoMove() {
+    if (pendingPromotion) {
+        pendingPromotion = null;
+        document.getElementById("promotionModal").style.display = "none";
+    }
+
+    chess.undo();
+
+    selected = null;
+    possible = [];
+    victoryShown = false;
+
+    closeVictory();
+    render();
+}
+
+function restartGame() {
+    chess.reset();
+
+    selected = null;
+    possible = [];
+    victoryShown = false;
+    pendingPromotion = null;
+
+    closeVictory();
+    document.getElementById("promotionModal").style.display = "none";
+
+    render();
+}
+
+function closeVictory() {
+    document.getElementById("victoryModal").style.display = "none";
+}
+
+function openRules() {
+    document.getElementById("rulesModal").style.display = "flex";
+}
+
+function closeRules() {
+    document.getElementById("rulesModal").style.display = "none";
+}
+
+function showHelp() {
+    if (chess.game_over() || pendingPromotion) return;
+
+    const moves = chess.moves({verbose:true});
+    if (!moves.length) return;
+
+    const move = moves[Math.floor(Math.random() * moves.length)];
+
+    selected = move.from;
+    possible = moves
+        .filter(m => m.from === move.from)
+        .map(m => m.to);
+
+    render();
+}
+
+render();
+</script>
+</body>
+</html>
