@@ -1,0 +1,11 @@
+{
+  "name": "chess-tournament",
+  "private": true,
+  "description": "Two-player chess page with an Easy and Medium computer opponent",
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "devDependencies": {
+    "chess.js": "0.10.3"
+  }
+}

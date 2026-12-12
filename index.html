@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CHESS TOURNAMENT</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="ai.js"></script>
 
 <style>
 * { box-sizing: border-box; }
@@ -64,6 +65,7 @@ h1 {
     grid-template-rows: repeat(8, minmax(0, 1fr));
     width: 100%;
     aspect-ratio: 1 / 1;
+    direction: ltr; /* a-file on the left, even though the page is RTL */
     border: 5px solid #bd963d;
     box-shadow: 0 0 25px rgba(255,215,0,.3);
 }
@@ -96,6 +98,11 @@ h1 {
     text-shadow: 1px 1px 2px #aaa;
 }
 
+/* the squares of the last move played */
+.last-move {
+    box-shadow: inset 0 0 0 100px rgba(255,215,0,.35);
+}
+
 .selected {
     outline: 4px solid gold;
     outline-offset: -4px;
@@ -114,6 +121,9 @@ h1 {
     content: "";
     position: absolute;
     inset: 3px;
+    width: auto;
+    height: auto;
+    background: none;
     border: 4px solid rgba(220,40,40,.8);
     border-radius: 50%;
 }
@@ -150,7 +160,7 @@ button:hover { filter: brightness(1.15); }
     direction: ltr;
 }
 
-#victoryModal, #rulesModal, #promotionModal {
+#menuModal, #victoryModal, #rulesModal, #promotionModal {
     display: none;
     position: fixed;
     inset: 0;
@@ -161,7 +171,7 @@ button:hover { filter: brightness(1.15); }
     padding: 15px;
 }
 
-.victory-box, .rules-box, .promotion-box {
+.menu-box, .victory-box, .rules-box, .promotion-box {
     background: linear-gradient(135deg,#101a35,#26395e);
     border: 4px solid gold;
     border-radius: 22px;
@@ -182,6 +192,41 @@ button:hover { filter: brightness(1.15); }
 @keyframes pop {
     from { transform: scale(.5); opacity: 0; }
     to { transform: scale(1); opacity: 1; }
+}
+
+/* start menu */
+#menuModal { display: flex; } /* visible when the page opens */
+
+.menu-box h2 {
+    color: gold;
+    font-size: clamp(26px, 6vw, 38px);
+    margin: 6px 0 4px;
+}
+
+.menu-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 22px 0 8px;
+}
+
+.menu-options button {
+    padding: 14px;
+    font-size: 18px;
+    line-height: 1.4;
+}
+
+.menu-options small {
+    display: block;
+    font-size: 13px;
+    font-weight: normal;
+}
+
+#continueBtn {
+    display: none;
+    background: none;
+    border: 2px solid gold;
+    color: gold;
 }
 
 .rules-box { text-align: right; }
@@ -229,8 +274,8 @@ button:hover { filter: brightness(1.15); }
 
 <header>
     <h1>♔ CHESS TOURNAMENT ♚</h1>
-    <p>WHITE VS BLACK</p>
-    <p>לבן נגד שחור</p>
+    <p id="modeEnglish">WHITE VS BLACK</p>
+    <p id="modeHebrew">לבן נגד שחור</p>
 </header>
 
 <div class="game">
@@ -238,6 +283,7 @@ button:hover { filter: brightness(1.15); }
     <div id="board"></div>
 
     <div class="buttons">
+        <button onclick="openMenu()">MENU | תפריט</button>
         <button onclick="undoMove()">UNDO | ביטול מהלך</button>
         <button onclick="restartGame()">RESTART | משחק חדש</button>
         <button onclick="showHelp()">HELP | עזרה</button>
@@ -246,6 +292,34 @@ button:hover { filter: brightness(1.15); }
 
     <h3>MOVE HISTORY | היסטוריית מהלכים</h3>
     <div id="history">No moves yet | עדיין אין מהלכים</div>
+</div>
+
+<!-- מסך פתיחה: בחירת מצב משחק | start menu: choose a game mode -->
+<div id="menuModal">
+    <div class="menu-box">
+        <div style="font-size:55px">♔ ♚</div>
+        <h2>CHESS TOURNAMENT</h2>
+        <p>בחרו מצב משחק | Choose a game mode</p>
+
+        <div class="menu-options">
+            <button onclick="startGame('pvp')">
+                👥 שחקן נגד שחקן | PLAYER VS PLAYER
+                <small>שני שחקנים על אותו מסך | Two players, one screen</small>
+            </button>
+            <button onclick="startGame('easy')">
+                🤖 נגד המחשב: קל | VS COMPUTER: EASY
+                <small>המחשב אוכל כל מה שאפשר | Grabs any piece it can</small>
+            </button>
+            <button onclick="startGame('medium')">
+                🧠 נגד המחשב: בינוני | VS COMPUTER: MEDIUM
+                <small>המחשב חושב מהלך אחד קדימה | Thinks one move ahead</small>
+            </button>
+            <button id="continueBtn" onclick="closeMenu()">
+                ↩ המשך משחק | CONTINUE GAME
+            </button>
+        </div>
+        <p style="font-size:14px">מול המחשב אתם משחקים בלבן | Against the computer you play White</p>
+    </div>
 </div>
 
 <!-- חלון ניצחון -->
@@ -347,12 +421,26 @@ const symbols = {
 
 let selected = null;
 let possible = [];
+let captures = []; // target squares of capturing moves (incl. en passant)
 let victoryShown = false;
 let pendingPromotion = null;
+
+// מצב משחק | game mode: "pvp", "easy" or "medium"
+const COMPUTER_COLOR = "b";      // against the computer the player is White
+const COMPUTER_DELAY_MS = 600;   // short pause so the player can follow the computer's move
+const MODE_TEXT = {
+    pvp:    { en: "WHITE VS BLACK",               he: "לבן נגד שחור" },
+    easy:   { en: "YOU VS COMPUTER (EASY)",       he: "אתם נגד המחשב (קל)" },
+    medium: { en: "YOU VS COMPUTER (MEDIUM)",     he: "אתם נגד המחשב (בינוני)" }
+};
+let gameMode = "pvp";
+let menuOpen = true;
+let computerTimer = null;
 
 function render() {
     board.innerHTML = "";
     const position = chess.board();
+    const lastMove = chess.history({verbose: true}).pop();
 
     for (let row = 0; row < 8; row++) {
         for (let col = 0; col < 8; col++) {
@@ -370,11 +458,16 @@ function render() {
                 );
             }
 
+            if (lastMove && (lastMove.from === squareName || lastMove.to === squareName)) {
+                square.classList.add("last-move");
+            }
+
             if (selected === squareName) square.classList.add("selected");
 
-            if (possible.includes(squareName)) {
+            if (captures.includes(squareName)) {
+                square.classList.add("capture");
+            } else if (possible.includes(squareName)) {
                 square.classList.add("possible");
-                if (chess.get(squareName)) square.classList.add("capture");
             }
 
             square.onclick = () => clickSquare(squareName);
@@ -382,12 +475,73 @@ function render() {
         }
     }
 
+    scheduleComputerMove(); // before updateStatus, so the status can say "thinking"
     updateStatus();
     updateHistory();
 }
 
+// ---------- computer opponent (logic in ai.js) ----------
+
+function isComputerTurn() {
+    return gameMode !== "pvp" &&
+        chess.turn() === COMPUTER_COLOR &&
+        !chess.game_over();
+}
+
+function scheduleComputerMove() {
+    if (menuOpen || computerTimer || !isComputerTurn()) return;
+
+    computerTimer = setTimeout(() => {
+        computerTimer = null;
+        if (menuOpen || !isComputerTurn()) return;
+
+        const choose = gameMode === "easy"
+            ? ChessAI.chooseEasyMove
+            : ChessAI.chooseMediumMove;
+        const move = choose(chess);
+
+        if (move) {
+            chess.move({from: move.from, to: move.to, promotion: move.promotion});
+        }
+        clearSelection();
+        render();
+    }, COMPUTER_DELAY_MS);
+}
+
+function cancelComputerMove() {
+    clearTimeout(computerTimer);
+    computerTimer = null;
+}
+
+// ---------- start menu ----------
+
+function startGame(mode) {
+    gameMode = mode;
+    document.getElementById("modeEnglish").textContent = MODE_TEXT[mode].en;
+    document.getElementById("modeHebrew").textContent = MODE_TEXT[mode].he;
+    closeMenu();
+    restartGame();
+}
+
+function openMenu() {
+    cancelComputerMove();
+    menuOpen = true;
+    // "continue" only makes sense when a game is in progress
+    document.getElementById("continueBtn").style.display =
+        chess.history().length && !chess.game_over() ? "block" : "none";
+    document.getElementById("menuModal").style.display = "flex";
+}
+
+function closeMenu() {
+    menuOpen = false;
+    document.getElementById("menuModal").style.display = "none";
+    render(); // lets the computer move if it was its turn
+}
+
+// ---------- player moves ----------
+
 function clickSquare(square) {
-    if (chess.game_over() || pendingPromotion) return;
+    if (chess.game_over() || pendingPromotion || isComputerTurn()) return;
 
     const piece = chess.get(square);
 
@@ -407,8 +561,7 @@ function clickSquare(square) {
                 to: square
             };
 
-            selected = null;
-            possible = [];
+            clearSelection();
 
             const color = movingPiece.color;
 
@@ -431,22 +584,33 @@ function clickSquare(square) {
             to: square
         });
 
-        selected = null;
-        possible = [];
+        clearSelection();
         render();
         return;
     }
 
     if (piece && piece.color === chess.turn()) {
-        selected = square;
-        possible = chess.moves({square: square, verbose: true})
-            .map(move => move.to);
+        selectSquare(square, chess.moves({square: square, verbose: true}));
     } else {
-        selected = null;
-        possible = [];
+        clearSelection();
     }
 
     render();
+}
+
+// Select a square and highlight its moves; capture flags: 'c' normal, 'e' en passant
+function selectSquare(square, moves) {
+    selected = square;
+    possible = moves.map(m => m.to);
+    captures = moves
+        .filter(m => m.flags.includes("c") || m.flags.includes("e"))
+        .map(m => m.to);
+}
+
+function clearSelection() {
+    selected = null;
+    possible = [];
+    captures = [];
 }
 
 // בחירת כלי להכתרה
@@ -463,8 +627,7 @@ function choosePromotion(pieceType) {
 
     document.getElementById("promotionModal").style.display = "none";
 
-    selected = null;
-    possible = [];
+    clearSelection();
 
     render();
 }
@@ -482,15 +645,27 @@ function updateStatus() {
             "CHECKMATE! " + winnerEnglish;
 
         if (!victoryShown) {
-            document.getElementById("winnerText").textContent =
-                "ניצחון " + winner + "!";
+            let title = "ניצחון " + winner + "!";
+            let titleEnglish = winnerEnglish;
 
-            document.getElementById("winnerEnglish").textContent =
-                winnerEnglish;
+            if (gameMode !== "pvp") {
+                const computerWon = chess.turn() !== COMPUTER_COLOR;
+                title = computerWon ? "המחשב ניצח!" : "ניצחתם!";
+                titleEnglish = computerWon ? "THE COMPUTER WINS!" : "YOU WIN!";
+            }
+
+            document.getElementById("winnerText").textContent = title;
+            document.getElementById("winnerEnglish").textContent = titleEnglish;
 
             document.getElementById("victoryModal").style.display = "flex";
             victoryShown = true;
         }
+
+    } else if (chess.in_stalemate() || chess.in_draw()) {
+        // checked before check: a draw (e.g. 50-move rule) can happen while in check
+        status.innerHTML =
+            "תיקו! המשחק הסתיים ללא מנצח.<br>" +
+            "DRAW! THE GAME ENDS WITHOUT A WINNER.";
 
     } else if (chess.in_check()) {
         const threatened = chess.turn() === "w" ? "הלבן" : "השחור";
@@ -502,10 +677,8 @@ function updateStatus() {
 
         status.classList.add("check-alert");
 
-    } else if (chess.in_stalemate() || chess.in_draw()) {
-        status.innerHTML =
-            "תיקו! המשחק הסתיים ללא מנצח.<br>" +
-            "DRAW! THE GAME ENDS WITHOUT A WINNER.";
+    } else if (computerTimer) {
+        status.innerHTML = "המחשב חושב... | COMPUTER IS THINKING...";
 
     } else {
         status.innerHTML = chess.turn() === "w"
@@ -531,10 +704,18 @@ function undoMove() {
         document.getElementById("promotionModal").style.display = "none";
     }
 
+    cancelComputerMove();
     chess.undo();
 
-    selected = null;
-    possible = [];
+    // against the computer, keep undoing until it is the player's turn again
+    // (normally the computer's reply and the player's move)
+    if (gameMode !== "pvp") {
+        while (chess.turn() === COMPUTER_COLOR && chess.history().length) {
+            chess.undo();
+        }
+    }
+
+    clearSelection();
     victoryShown = false;
 
     closeVictory();
@@ -542,10 +723,10 @@ function undoMove() {
 }
 
 function restartGame() {
+    cancelComputerMove();
     chess.reset();
 
-    selected = null;
-    possible = [];
+    clearSelection();
     victoryShown = false;
     pendingPromotion = null;
 
@@ -568,17 +749,14 @@ function closeRules() {
 }
 
 function showHelp() {
-    if (chess.game_over() || pendingPromotion) return;
+    if (chess.game_over() || pendingPromotion || isComputerTurn()) return;
 
     const moves = chess.moves({verbose:true});
     if (!moves.length) return;
 
     const move = moves[Math.floor(Math.random() * moves.length)];
 
-    selected = move.from;
-    possible = moves
-        .filter(m => m.from === move.from)
-        .map(m => m.to);
+    selectSquare(move.from, moves.filter(m => m.from === move.from));
 
     render();
 }
